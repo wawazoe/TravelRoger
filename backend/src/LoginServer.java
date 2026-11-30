@@ -47,6 +47,15 @@ public class LoginServer {
 
         server.createContext("/record", (HttpExchange exchange) -> {
             exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
+            exchange.getResponseHeaders().add("Access-Control-Allow-Headers", "Content-Type");
+            exchange.getResponseHeaders().add("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+
+            if ("OPTIONS".equals(exchange.getRequestMethod())) {
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
+            }
+
             if ("POST".equals(exchange.getRequestMethod())) {
                 InputStream is = exchange.getRequestBody();
                 String body = new BufferedReader(
@@ -87,6 +96,50 @@ public class LoginServer {
                 OutputStream os = exchange.getResponseBody();
                 os.write(response.getBytes());
                 os.close();
+
+            } else if ("PUT".equals(exchange.getRequestMethod())) {
+                String query = exchange.getRequestURI().getQuery();
+                String body = new BufferedReader(
+                    new InputStreamReader(exchange.getRequestBody())
+                ).lines().collect(Collectors.joining());
+
+                try {
+                    String id = getParam(query, "id");
+                    String title = getParam(body, "title");
+                    String event_date = getParam(body, "event_date");
+                    String purpose = getParam(body, "purpose");
+                    String location = getParam(body, "location");
+                    String transportation = getParam(body, "transportation");
+                    String impression = getParam(body, "impression");
+
+                    boolean result = updateRecord(
+                        Integer.parseInt(id),
+                        title,
+                        event_date,
+                        purpose,
+                        location,
+                        transportation,
+                        impression
+                    );
+                    String response = result ? "OK" : "NG";
+                    exchange.sendResponseHeaders(
+                        200,
+                        response.getBytes().length
+                    );
+                    try (OutputStream os = exchange.getResponseBody()) {
+                        os.write(response.getBytes());
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    String response = "NG";
+                    exchange.sendResponseHeaders(
+                        200,
+                        response.getBytes().length
+                    );
+                    try (OutputStream os = exchange.getResponseBody()) {
+                        os.write(response.getBytes());
+                    }
+                }
             }
         });
 
@@ -115,12 +168,16 @@ public class LoginServer {
     private static String getParam(String body, String key) {
         String[] params = body.split("&");
         for (String param : params) {
-            String[] pair = param.split("=");
-            if (pair[0].equals(key)) {
-                return java.net.URLDecoder.decode(
-                    pair[1],
-                    java.nio.charset.StandardCharsets.UTF_8
-                );
+            String[] pair = param.split("=", 2);
+            if (pair.length == 2 && pair[0].equals(key)) {
+                try {
+                    return java.net.URLDecoder.decode(
+                        pair[1],
+                        java.nio.charset.StandardCharsets.UTF_8
+                    );
+                } catch (Exception e) {
+                    return "";
+                }
             }
         }
         return "";
@@ -217,6 +274,45 @@ public class LoginServer {
         return false;
     }
 }
+
+    private static boolean updateRecord(
+        int id,
+        String title,
+        String event_date,
+        String purpose,
+        String location,
+        String transportation,
+        String impression
+    ) {
+        String url = "jdbc:postgresql://db:5432/travelloger";
+        String user = "travelloger";
+        String pass = "travelloger";
+
+        try {
+            Class.forName("org.postgresql.Driver");
+            String sql =
+                "UPDATE records SET " +
+                "title=?, event_date=?, purpose=?, location=?, " +
+                "transportation=?, impression=? WHERE id=?";
+
+            try (Connection conn =
+                     DriverManager.getConnection(url, user, pass);
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, title);
+                ps.setDate(2, java.sql.Date.valueOf(event_date));
+                ps.setString(3, purpose);
+                ps.setString(4, location);
+                ps.setString(5, transportation);
+                ps.setString(6, impression);
+                ps.setInt(7, id);
+
+                return ps.executeUpdate() == 1;
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
 
 
     private static String getRecord(String id) {
