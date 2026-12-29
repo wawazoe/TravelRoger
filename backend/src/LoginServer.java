@@ -48,7 +48,7 @@ public class LoginServer {
         server.createContext("/record", (HttpExchange exchange) -> {
             exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
             exchange.getResponseHeaders().add("Access-Control-Allow-Headers", "Content-Type");
-            exchange.getResponseHeaders().add("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+            exchange.getResponseHeaders().add("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
 
             if ("OPTIONS".equals(exchange.getRequestMethod())) {
                 exchange.sendResponseHeaders(204, -1);
@@ -134,6 +134,66 @@ public class LoginServer {
                     String response = "NG";
                     exchange.sendResponseHeaders(
                         200,
+                        response.getBytes().length
+                    );
+                    try (OutputStream os = exchange.getResponseBody()) {
+                        os.write(response.getBytes());
+                    }
+                }
+            } else if ("DELETE".equals(exchange.getRequestMethod())) {
+                String query = exchange.getRequestURI().getQuery();
+                if (query == null) {
+                    String response = "NG";
+                    exchange.sendResponseHeaders(
+                        400,
+                        response.getBytes().length
+                    );
+                    try (OutputStream os = exchange.getResponseBody()) {
+                        os.write(response.getBytes());
+                    }
+                    return;
+                }
+
+                String id = getParam(query, "id");
+                try {
+                    int recordId = Integer.parseInt(id);
+                    if (recordId <= 0) {
+                        throw new NumberFormatException();
+                    }
+
+                    int result = deleteRecord(recordId);
+                    if (result == 1) {
+                        String response = "OK";
+                        exchange.sendResponseHeaders(
+                            200,
+                            response.getBytes().length
+                        );
+                        try (OutputStream os = exchange.getResponseBody()) {
+                            os.write(response.getBytes());
+                        }
+                    } else if (result == 0) {
+                        String response = "NG";
+                        exchange.sendResponseHeaders(
+                            404,
+                            response.getBytes().length
+                        );
+                        try (OutputStream os = exchange.getResponseBody()) {
+                            os.write(response.getBytes());
+                        }
+                    } else {
+                        String response = "NG";
+                        exchange.sendResponseHeaders(
+                            500,
+                            response.getBytes().length
+                        );
+                        try (OutputStream os = exchange.getResponseBody()) {
+                            os.write(response.getBytes());
+                        }
+                    }
+                } catch (NumberFormatException e) {
+                    String response = "NG";
+                    exchange.sendResponseHeaders(
+                        400,
                         response.getBytes().length
                     );
                     try (OutputStream os = exchange.getResponseBody()) {
@@ -311,6 +371,29 @@ public class LoginServer {
         } catch (Exception e) {
             e.printStackTrace();
             return false;
+        }
+    }
+
+
+    private static int deleteRecord(int id) {
+        String url = "jdbc:postgresql://db:5432/travelloger";
+        String user = "travelloger";
+        String pass = "travelloger";
+
+        try {
+            Class.forName("org.postgresql.Driver");
+            String sql =
+                "DELETE FROM records WHERE id=?";
+
+            try (Connection conn =
+                     DriverManager.getConnection(url, user, pass);
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setInt(1, id);
+                return ps.executeUpdate();
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            return -1;
         }
     }
 
